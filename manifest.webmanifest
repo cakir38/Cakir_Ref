@@ -1,6 +1,6 @@
 {
-  "name": "Çakır Referans Cihazı",
-  "short_name": "ÇAKIR REF",
+  "name": "Çakır Referans premium ble8",
+  "short_name": "ÇAKIR ble8",
   "description": "ESP32 referans sıcaklık/nem cihazını Bluetooth ile izleme ve ayarlama",
   "lang": "tr",
   "start_url": "./",

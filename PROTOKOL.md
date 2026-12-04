@@ -1,12 +1,14 @@
-# ÇAKIR REF – BLE Protokolü (sürüm 1)
+# ÇAKIR REF premium ble8 – BLE Protokolü (sürüm 1)
 
 Bu belge telefon uygulaması (PWA) ile ESP32-C3 cihaz yazılımı arasındaki sözleşmedir.
-Uygulama bu belgeye göre yazıldı; ESP32 tarafındaki BLE sürümü (NimBLE-Arduino) aynen buna uymalıdır.
+Uygulama (depo kökü) ve cihaz yazılımı (`firmware/premium_ble8/premium_ble8.ino`, NimBLE-Arduino) bu belgeye uyar.
+İki taraftaki bayt kodlaması otomatik testle karşılaştırılmıştır.
 Tüm çok baytlı sayılar **little-endian** (düşük bayt önce).
 
 ## Yayın (advertising)
-- Cihaz adı: `CAKIR_REF` (isteğe bağlı sonek: `CAKIR_REF-A1B2`). Uygulama adı `CAKIR_REF` ile başlayanları listeler.
-- Reklam paketinde 128-bit servis UUID'si bulunmalı (isim tarama yanıtında olabilir).
+- Cihaz adı: `CAKIR_REF-A1B2` (sonek = Bluetooth MAC'inin son 2 baytı; firmware'de `BleConfig::NAME_ADD_MAC` ile kapatılabilir). Uygulama adı `CAKIR_REF` ile başlayanları listeler.
+- Reklam paketinde 128-bit servis UUID'si var; isim tarama yanıtında (scan response).
+- Aynı anda tek telefon bağlanır; bağlantı kopunca cihaz yeniden yayına başlar.
 
 ## Servis
 `a1c0e000-5f2b-4d6e-9c1a-0c4b1e5a7f01`
@@ -58,7 +60,9 @@ Bildirim (12 bayt):
 | 13 | uint8 | ekran maskesi (bit0 ana, bit1 gösterge, bit2 grafik, bit3 durum; en az 1 bit) |
 | 14 | uint16 | ayrılmış, 0 |
 
-Geçersiz yazımda (örn. maske 0) cihaz yazmayı reddeder (GATT hata yanıtı).
+Cihaz yazılan değerleri yukarıdaki aralıklara **sıkıştırır**; maske 0 (ya da yalnız bilinmeyen bitler) gelirse eski maske korunur.
+GATT hata yanıtı dönmez; uygulama yazdıktan sonra SETT'i yeniden okuyarak gerçekte uygulanan değeri görebilir.
+Yazılan ayarlar kalıcıdır (NVS).
 
 ## TIME (6 bayt) – yazılır
 | Ofset | Tür | Anlam |
@@ -66,22 +70,31 @@ Geçersiz yazımda (örn. maske 0) cihaz yazmayı reddeder (GATT hata yanıtı).
 | 0 | uint32 | telefonun UTC epoch'u (sn) |
 | 4 | int16 | telefonun saat dilimi farkı, dakika (Türkiye +180) |
 
-Cihaz bunu aldığında saati ayarlar (SNTP gelmemiş gibi davranır), geçmişteki "açılıştan beri saniye" kayıtlarını gerçek saate çevirir.
-Uygulama her bağlantıda bunu otomatik yazar.
+Cihaz bunu aldığında saati ayarlar, geçmişteki "açılıştan beri saniye" kayıtlarını gerçek saate çevirir ve saat dilimini
+kaydeder (ekrandaki saat bu dilimle gösterilir). Uygulama her bağlantıda bunu otomatik yazar.
+
+Kötüye kullanıma karşı kural: cihaz saati **ayarlı değilse** her yazım kabul edilir. Saat **zaten ayarlıysa**,
+eşleşmemiş bağlantıdan yalnızca küçük düzeltmeler (varsayılan ≤ 600 sn) kabul edilir; daha büyük değişiklik
+**eşleşmiş** (şifreli) bağlantı ister. Kabul edilmeyen yazım sessizce yok sayılır. Saat ayarlıyken düzeltme yapılırsa
+önceki kayıtların zaman damgaları aynı farkla kaydırılır.
 
 ## CMD (1 bayt) – yazılır, eşleşme ister
-`1` = yeniden başlat, `2` = geçmişi temizle, `3` = fabrika ayarı (ardından yeniden başlar).
+`1` = yeniden başlat, `2` = geçmişi temizle, `3` = fabrika ayarı (ayarlar + Bluetooth eşleşmeleri silinir, ardından yeniden başlar).
+Fabrika ayarından sonra telefonun Bluetooth ayarlarındaki eski `CAKIR_REF-…` eşleşmesini **unutun**, yoksa yeni eşleşme kurulamaz.
 
 ## INFO – okunur
-`CAKIR_REF|v20.0.0|p1` biçiminde: ad | yazılım sürümü | protokol sürümü (bu belge = `p1`).
+`ble8|8.0.0|p1` biçiminde: ürün kimliği | yazılım sürümü | protokol sürümü (bu belge = `p1`). Toplam ≤ 20 bayt.
+Ürün kimliği `ble8` = **premium ble8**. (Wi-Fi ürünü **premium_wifi7** ayrı bir sistemdir ve BLE konuşmaz; bkz. `firmware/premium_wifi7/`.)
 
 ## Güvenlik
 - Cihaz ekranında 6 haneli **passkey** gösterir (IO yeteneği: DisplayOnly), bağlanma tipi: bonding + MITM + Secure Connections.
 - SETT yazma ve CMD yazma karakteristikleri şifreli bağlantı ister. Android, uygulama ilk yazdığında eşleşme penceresini kendiliğinden açar; kullanıcı ekrandaki kodu girer.
 - LIVE/HIST/TIME/INFO herkese açıktır (sadece ölçüm okuma ve saat ayarı).
-- Passkey sabit değil, her eşleşmede rastgele üretilmelidir.
+- Passkey her eşleşmede rastgele üretilir (firmware'de `BleConfig::FIXED_PASSKEY` ile sabitlenebilir, önerilmez).
+- Eşleşme kodu ekranda en fazla 60 sn kalır; eşleşme bitince önceki ekrana dönülür.
 
 ## Cihaz tarafı notları (ESP32-C3)
-- Kütüphane: NimBLE-Arduino (Bluedroid'den çok daha az RAM).
-- Wi-Fi ile aynı anda çalışmak RAM'i sıkıştırır; çevrimdışı senaryoda Wi-Fi kapatılıp yalnız BLE kullanılması önerilir.
+- Kütüphane: NimBLE-Arduino 2.x (Bluedroid'den çok daha az RAM). Wi-Fi bu üründe tamamen kapalıdır.
+- NimBLE geri çağırmaları yalnızca veriyi kopyalar; NVS yazımı, ekran ve geçmiş gönderimi `loop()` içinde yapılır.
+- Geçmiş, istek anındaki kayıtların kopyasından ~20 ms arayla gönderilir (gönderim sırasında gelen yeni kayıt karışmaz).
 - Varsayılan MTU 23 olsa da tüm yükler ≤ 16 bayttır, MTU pazarlığı gerekmez.

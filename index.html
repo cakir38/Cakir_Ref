@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e27">
 <meta name="color-scheme" content="dark">
-<title>Çakır Referans Cihazı</title>
+<title>Çakır Referans · premium ble8</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -25,6 +25,7 @@ button{cursor:pointer}
 
 /* ---- üst çubuk ---- */
 header{display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--card);border-bottom:1px solid var(--line)}
+header h1 .prod{display:block;font-size:.68rem;font-weight:600;color:var(--tx3);letter-spacing:.4px;margin-top:1px}
 header h1{font-size:1.05rem;font-weight:700;letter-spacing:.3px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{display:inline-flex;align-items:center;gap:8px;font-size:.85rem;color:var(--tx2);padding:6px 12px;border:1px solid var(--line);border-radius:999px;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--tx3);flex:none}
@@ -119,7 +120,7 @@ code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px;font-siz
 <body>
 
 <header>
-  <h1>ÇAKIR REFERANS</h1>
+  <h1>ÇAKIR REFERANS <span class="prod">premium ble8</span></h1>
   <span class="chip" id="stateChip" role="status"><span class="dot" id="stateDot"></span><span id="stateTxt">Bağlı değil</span></span>
 </header>
 
@@ -234,6 +235,7 @@ code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px;font-siz
     <div class="card">
       <h2 id="t-info">Bilgi</h2>
       <div class="grid2">
+        <div class="kv"><div class="k">Ürün</div><div class="v" id="iProd">premium ble8</div></div>
         <div class="kv"><div class="k">Cihaz</div><div class="v" id="iName">-</div></div>
         <div class="kv"><div class="k">Yazılım</div><div class="v" id="iFw">-</div></div>
         <div class="kv"><div class="k">Protokol</div><div class="v" id="iProto">-</div></div>
@@ -270,10 +272,10 @@ code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px;font-siz
 <script>
 'use strict';
 /* =====================================================================
-   ÇAKIR REF – Telefon uygulaması (PWA, Web Bluetooth)
+   ÇAKIR REF premium ble8 – Telefon uygulaması (PWA, Web Bluetooth)
    Protokol: PROTOKOL.md (sürüm 1). Tüm sayılar little-endian.
    ===================================================================== */
-const APP_VER = '1.1.0', PROTO = 1;
+const APP_VER = '8.0.0', PRODUCT = 'premium ble8', PROTO = 1;
 const U = n => `a1c0e00${n}-5f2b-4d6e-9c1a-0c4b1e5a7f01`;
 const SVC = U(0);
 const CH = { live: U(1), hist: U(2), sett: U(3), time: U(4), cmd: U(5), info: U(6) };
@@ -385,7 +387,7 @@ class DemoLink {
       stable: Date.now() - this.t0 > 30000, timeSynced: this.sync, histCount: this.hist.length, epoch: nowEpoch() });
   }
   disconnect(){ clearInterval(this.timer); this.h.onState('disconnected'); }
-  async readInfo(){ return 'CAKIR_REF|DEMO|p1'; }
+  async readInfo(){ return 'ble8|DEMO|p1'; }
   async readSettings(){ return { ...this.set }; }
   async writeSettings(s){ this.set = { ...s }; }
   async writeTime(){ this.sync = true; }
@@ -397,7 +399,7 @@ class DemoLink {
 /* ---------- uygulama durumu ---------- */
 const $ = id => document.getElementById(id);
 const S = { link: null, demo: false, state: 'disconnected', live: null, hist: [], histBuf: [], histTimer: null,
-            sett: null, setDirty: false, lastLiveAt: 0, rng: 30, lastHistCount: -1, info: '' };
+            sett: null, setDirty: false, lastLiveAt: 0, rng: 30, lastHistCount: -1, lastHistReq: 0, info: '' };
 
 /* ---------- küçük yardımcılar ---------- */
 let toastTimer;
@@ -437,7 +439,11 @@ const handlers = {
   },
   onLive(d){
     S.live = d; S.lastLiveAt = Date.now(); renderLive();
-    if (d.histCount !== S.lastHistCount) { S.lastHistCount = d.histCount; loadHistory(); }
+    // Cihaz gecmisi 30 kayitlik halkadir: dolunca histCount hep 30 kalir, bu yuzden sayi degismese de
+    // kayit araligi kadar (en az 5 sn, en cok 60 sn) arayla yeniden istenir.
+    const logMs = (S.sett && S.sett.hist) || 60000;
+    const ringFull = d.histCount >= 30 && Date.now() - S.lastHistReq >= Math.max(5000, Math.min(logMs, 60000));
+    if (d.histCount !== S.lastHistCount || ringFull) { S.lastHistCount = d.histCount; loadHistory(); }
   },
   onHist(r){
     if (r.total === 0) { S.hist = []; S.histBuf = []; renderHist(); return; }
@@ -486,7 +492,7 @@ setInterval(() => {
 /* ---------- geçmiş ---------- */
 function loadHistory(){
   if (!S.link) return;
-  clearTimeout(S.histTimer); S.histBuf = [];
+  clearTimeout(S.histTimer); S.histBuf = []; S.lastHistReq = Date.now();
   S.link.requestHistory().catch(e => console.warn('geçmiş istenemedi', e));
 }
 function visibleHist(){
@@ -541,7 +547,7 @@ function drawChart(){
   g.fillStyle = '#ff6b6b'; g.textAlign = 'right';
   for (let k = 0; k <= 4; k++) g.fillText((t1 - (t1 - t0)*k/4).toFixed(1), L - 6, T + ih*k/4);
   g.fillStyle = '#4ecdc4'; g.textAlign = 'left';
-  for (let k = 0; k <= 4; k++) g.fillText((h1 - (h1 - h0)*k/4).toFixed(0), W - R + 6, T + ih*k/4);
+  for (let k = 0; k <= 4; k++) g.fillText((h1 - (h1 - h0)*k/4).toFixed(h1 - h0 < 5 ? 1 : 0), W - R + 6, T + ih*k/4);
   g.fillStyle = 'rgba(255,255,255,.7)'; g.textBaseline = 'alphabetic';
   const lab = r => hasClock(r.t) ? fmtTime(r.t) : '#' + (r.idx + 1);
   g.textAlign = 'left'; g.fillText(lab(v[0]), L, H - 6);
@@ -595,7 +601,7 @@ function drawReportChart(g, x, y, w, h, v){
   g.fillStyle = CT; g.textAlign = 'right';
   for (let k = 0; k <= 4; k++) g.fillText(dec1(t1 - (t1 - t0)*k/4), L - 8, T + ih*k/4);
   g.fillStyle = CH; g.textAlign = 'left';
-  for (let k = 0; k <= 4; k++) g.fillText((h1 - (h1 - h0)*k/4).toFixed(0), w - R + 8, T + ih*k/4);
+  for (let k = 0; k <= 4; k++) g.fillText((h1 - (h1 - h0)*k/4).toFixed(h1 - h0 < 5 ? 1 : 0), w - R + 8, T + ih*k/4);
   g.fillStyle = '#555'; g.textBaseline = 'alphabetic';
   const lab = r => hasClock(r.t) ? fmtTime(r.t) : '#' + (r.idx + 1);
   g.textAlign = 'left'; g.fillText(lab(v[0]), L, h - 10);
@@ -616,7 +622,7 @@ function buildReportPages(){
 
   newPage();
   text('Çakır Referans Cihazı', M, y + 38, F(46, 'bold'), '#111'); y += 62;
-  text('Sıcaklık ve nem ölçüm raporu', M, y + 24, F(28), '#444'); y += 50;
+  text('Sıcaklık ve nem ölçüm raporu  •  premium ble8', M, y + 24, F(28), '#444'); y += 50;
   g.fillStyle = '#111'; g.fillRect(M, y, PW - 2*M, 3); y += 34;
   const meta = [['Oluşturma', new Date().toLocaleString('tr-TR')],
                 ['Cihaz', S.demo ? 'Demo (gerçek cihaz değil)' : (S.info || '-')],
@@ -663,7 +669,7 @@ function buildReportPages(){
   });
 
   pages.forEach((p, i) => { g = p.getContext('2d');
-    text(`ÇAKIR REF  •  Sayfa ${i + 1} / ${pages.length}`, PW/2, PH - 44, F(20), '#888', 'center'); });
+    text(`ÇAKIR REF premium ble8  •  Sayfa ${i + 1} / ${pages.length}`, PW/2, PH - 44, F(20), '#888', 'center'); });
   return pages;
 }
 
